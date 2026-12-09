@@ -4,14 +4,21 @@ package main
 
 import (
 	"fmt"
+	"sync"
 
 	"golang.design/x/hotkey"
 )
 
-var registered []*hotkey.Hotkey // unregistered when garbage collected, so keep them
+var (
+	hotkeyMu   sync.Mutex
+	registered []*hotkey.Hotkey // unregistered when garbage collected, so keep them
+	cancelEsc  *hotkey.Hotkey   // bare Esc registered only while actively listening
+)
 
 // unregisterHotkeys drops the hotkeys registered so far (before registering a new one).
 func unregisterHotkeys() {
+	hotkeyMu.Lock()
+	defer hotkeyMu.Unlock()
 	for _, hk := range registered {
 		hk.Unregister()
 	}
@@ -35,13 +42,49 @@ func registerHotkey(mods []string, key string, fn func()) error {
 	if err := hk.Register(); err != nil {
 		return err
 	}
+	hotkeyMu.Lock()
 	registered = append(registered, hk)
+	hotkeyMu.Unlock()
 	go func() {
 		for range hk.Keydown() {
 			fn()
 		}
 	}()
 	return nil
+}
+
+// registerCancelEsc temporarily grabs bare Esc while listening so a single tap cancels
+// the active dictation without forwarding Esc to the focused app.
+func registerCancelEsc(fn func()) error {
+	hotkeyMu.Lock()
+	if cancelEsc != nil {
+		hotkeyMu.Unlock()
+		return nil
+	}
+	hk := hotkey.New(nil, hotkey.KeyEscape)
+	if err := hk.Register(); err != nil {
+		hotkeyMu.Unlock()
+		return err
+	}
+	cancelEsc = hk
+	hotkeyMu.Unlock()
+	go func() {
+		for range hk.Keydown() {
+			fn()
+		}
+	}()
+	return nil
+}
+
+// unregisterCancelEsc releases the temporary bare Esc grab once listening ends.
+func unregisterCancelEsc() {
+	hotkeyMu.Lock()
+	hk := cancelEsc
+	cancelEsc = nil
+	hotkeyMu.Unlock()
+	if hk != nil {
+		hk.Unregister()
+	}
 }
 
 var keys = map[string]hotkey.Key{

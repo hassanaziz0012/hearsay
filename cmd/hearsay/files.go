@@ -22,6 +22,8 @@ type config struct {
 	Keyboard string `json:"keyboard"`
 	// Global hotkey for `hearsay run`, e.g. "ctrl+alt+space"; "none" for no hotkey.
 	Hotkey string `json:"hotkey,omitempty"`
+	// false: don't register bare Esc while listening to cancel the active dictation.
+	EscCancel *bool `json:"escCancel,omitempty"`
 	// adb serial of the phone, when more than one device is connected (setup, diagnose).
 	Serial string `json:"serial,omitempty"`
 	// false: copy to the clipboard only, don't send Ctrl+V.
@@ -109,6 +111,9 @@ func saveConfig(c config) error {
 // "error", or "retry" (an error the next press recovers from), a tab, and a message.
 func (a *app) status(st, msg string) {
 	writeAtomic(runFile("status"), []byte(st+"\t"+msg+"\n"))
+	if a.onStatus != nil {
+		a.onStatus(st)
+	}
 }
 
 func readStatus() (st, msg string, age time.Duration) {

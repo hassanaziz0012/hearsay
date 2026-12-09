@@ -9,3 +9,7 @@ func registerHotkey(mods []string, key string, fn func()) error {
 }
 
 func unregisterHotkeys() {}
+
+func registerCancelEsc(fn func()) error { return nil }
+
+func unregisterCancelEsc() {}

@@ -84,7 +84,11 @@ function renderStatus(st) {
   const sub = $("st-sub");
   sub.textContent = "";
   if (st.state === "listening") {
-    sub.textContent = "Talk to your phone. Press again to paste.";
+    if (state.escCancel && !state.wayland) {
+      sub.append("Talk to your phone. Press again to paste, or ", keycaps("esc", state.os), " to cancel.");
+    } else {
+      sub.textContent = "Talk to your phone. Press again to paste.";
+    }
   } else if (st.state === "busy") {
     sub.textContent = "Talking to the phone…";
   } else if (st.state === "retry") {
@@ -163,9 +167,12 @@ function renderFacts() {
   hk.textContent = "";
   if (s.hotkey === "none") hk.textContent = "Off";
   else hk.append(keycaps(s.hotkey, s.os));
-  $("st-hotkey-line").textContent = s.wayland
+  const baseHotkeyLine = s.wayland
     ? (s.desktopShortcuts ? "A desktop shortcut runs Hearsay (Wayland has no app hotkeys)." : "Set as a shortcut in your desktop's settings.")
     : (s.hotkeyError ? "Not working" : "Works in any app.");
+  $("st-hotkey-line").textContent = !s.wayland && s.escCancel
+    ? `${baseHotkeyLine} Esc cancels while listening.`
+    : baseHotkeyLine;
   const he = $("st-hotkey-error");
   he.hidden = !s.hotkeyError;
   he.textContent = s.hotkeyError;
@@ -579,6 +586,11 @@ function renderSettings() {
   $("set-hotkey-help").textContent = s.wayland && !s.desktopShortcuts
     ? "On Wayland, apps can't set hotkeys. Add a shortcut in your desktop's keyboard settings that runs: " + s.toggleCommand
     : "Press it once to start listening, again to paste what you said.";
+  $("set-esc-cancel").checked = s.escCancel;
+  $("set-esc-cancel").disabled = s.wayland;
+  $("set-esc-cancel-help").textContent = s.wayland
+    ? "On Wayland, apps can't grab Esc while listening."
+    : "Cancels an active dictation with a single tap of Esc. Only active while listening.";
   $("set-paste").checked = s.paste;
   $("set-paste").disabled = s.pasteForcedOff;
   $("set-login").checked = s.autostart;
@@ -669,6 +681,17 @@ async function setHotkey(spec) {
   }
 }
 $("set-hotkey-none").onclick = () => setHotkey("none");
+
+$("set-esc-cancel").onchange = async (e) => {
+  try {
+    await api("SetEscCancel", e.target.checked);
+    await refresh();
+    say($("set-esc-cancel-msg"), "");
+  } catch (err) {
+    e.target.checked = !e.target.checked;
+    say($("set-esc-cancel-msg"), errText(err), "bad");
+  }
+};
 
 $("set-paste").onchange = async (e) => {
   try {

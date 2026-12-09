@@ -13,6 +13,7 @@ const state = {
   phone: paired ? { name: "Hearsay on Pixel 9", addr: "192.168.18.57:47800" } : null,
   keyboard: "Gboard", keyboardId: "com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME",
   hotkey: "ctrl+alt+space", hotkeyName: "Ctrl+Alt+Space", hotkeyLine: "Hotkey: Ctrl+Alt+Space", hotkeyError: "",
+  escCancel: true,
   paste: true, statsOn: true, pasteForcedOff: false, autostart: true, autostartOther: false,
   status: { state: st, label: labels[st], detail: "", lastError: st === "error" ? "The phone didn't answer in time. Check that it's on and on the same Wi-Fi as this computer." : "" },
   configPath: "/home/you/.config/hearsay/config.json", logPath: "/run/user/1000/hearsay/hearsay.log",
@@ -57,6 +58,7 @@ function mockStats() {
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const methods = {
   State: () => state,
+  SetEscCancel: (on) => { state.escCancel = on; },
   InstallQR: () => ({ size: 5, path: "M0 0h5v5h-5z" }),
   FindPhones: async () => { await wait(1500); return [{ name: "Hearsay on Pixel 9", addr: "192.168.18.57:47800" }]; },
   CheckAddress: (a) => ({ name: "phone", addr: a + ":47800" }),

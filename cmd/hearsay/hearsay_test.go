@@ -504,3 +504,17 @@ func TestStatsOffAndExport(t *testing.T) {
 		t.Errorf("got:\n%s", got)
 	}
 }
+
+func TestEscCancelConfig(t *testing.T) {
+	if !(config{}).escCancelOn() {
+		t.Error("default escCancelOn should be true")
+	}
+	off := false
+	if (config{EscCancel: &off}).escCancelOn() {
+		t.Error("escCancelOn should be false when disabled")
+	}
+	on := true
+	if !(config{EscCancel: &on}).escCancelOn() {
+		t.Error("escCancelOn should be true when enabled")
+	}
+}
