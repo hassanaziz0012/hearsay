@@ -237,19 +237,44 @@ func (l *rotatingLog) Write(b []byte) (int, error) {
 	defer l.mu.Unlock()
 	if l.size > logMax {
 		// Another process may have rotated it already: then only reopen.
+		same := false
 		if fi, err := os.Stat(l.path); err == nil {
 			if cur, err := l.f.Stat(); err == nil && os.SameFile(fi, cur) {
-				os.Rename(l.path, l.path+".1")
+				same = true
 			}
 		}
-		old := l.f
-		if err := l.open(); err != nil {
-			l.f = old // keep writing where we were
+		if same {
+			// Close before rotating: Windows won't rename an open file. l.open() checks
+			// the size again and moves it to path.1 before opening a fresh file.
+			l.f.Close()
+			if err := l.open(); err != nil {
+				l.f = nil
+				return 0, err
+			}
 		} else {
-			old.Close()
+			old := l.f
+			if err := l.open(); err != nil {
+				l.f = old // keep writing where we were
+			} else {
+				old.Close()
+			}
 		}
+	}
+	if l.f == nil {
+		return 0, errors.New("log file closed")
 	}
 	n, err := l.f.Write(b)
 	l.size += int64(n)
 	return n, err
+}
+
+func (l *rotatingLog) Close() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.f == nil {
+		return nil
+	}
+	err := l.f.Close()
+	l.f = nil
+	return err
 }
