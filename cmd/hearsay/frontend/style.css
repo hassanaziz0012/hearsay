@@ -274,6 +274,45 @@ body.mac .side { padding-top: 52px; }
 .facts dd.dim { font-weight: 400; font-size: 14px; margin-top: 6px; letter-spacing: 0; }
 .addr { color: var(--dim); font-weight: 400; font-size: 14px; letter-spacing: 0; }
 
+/* ---------- recent dictations ---------- */
+
+.history { margin-top: 28px; }
+.history-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 10px; }
+.history-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.history-item {
+  display: grid; grid-template-columns: auto 1fr auto; gap: 16px; align-items: start;
+  background: var(--block); padding: 14px 16px;
+}
+.history-time {
+  font-size: 13px; color: var(--dim); white-space: nowrap;
+  font-variant-numeric: tabular-nums; padding-top: 2px; min-width: 72px;
+}
+.history-text {
+  font-size: 15px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere;
+  user-select: text; -webkit-user-select: text; cursor: text;
+}
+.history-actions {
+  display: flex; align-items: center; gap: 6px;
+  opacity: 0; pointer-events: none;
+  transition: opacity var(--t-hover) ease;
+}
+.history-item:hover .history-actions,
+.history-item:focus-within .history-actions,
+.history-actions:has([data-copied="1"]) {
+  opacity: 1; pointer-events: auto;
+}
+.history-btn {
+  all: unset; display: inline-grid; place-items: center; width: 30px; height: 30px;
+  color: var(--dim); border: 1.5px solid var(--line); background: var(--page);
+  transition: background-color var(--t-hover) ease, color var(--t-hover) ease, border-color var(--t-hover) ease;
+}
+.history-btn:hover { background: var(--btn-bg); color: var(--btn-ink); border-color: var(--btn-bg); }
+.history-btn.danger:hover { background: var(--warn); color: var(--page); border-color: var(--warn); }
+.history-btn:active { transform: scale(0.95); }
+.history-btn[data-copied="1"] { background: var(--orange); color: var(--ink-c); border-color: var(--orange); }
+.history-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.history .field-msg { margin-top: 8px; }
+
 .pill {
   display: inline-flex; align-items: center; gap: 7px;
   font-size: 13px; font-weight: 500; padding: 4px 10px 3px; background: var(--page); color: var(--dim);
@@ -308,6 +347,7 @@ body.mac .side { padding-top: 52px; }
 .setting:first-of-type { border-top: 1px solid var(--line); }
 .setting.compact { padding: 18px 0; border-top: 1px solid var(--line); }
 .setting-text p { color: var(--dim); font-size: 15px; margin-top: 4px; max-width: 46ch; }
+.setting.disabled .setting-text h3 { color: var(--dim); }
 .setting-control { display: flex; align-items: center; gap: 16px; }
 .field-msg { grid-column: 1 / -1; font-size: 14px; min-height: 0; }
 .field-msg:empty { display: none; }
@@ -357,11 +397,12 @@ body.mac .side { padding-top: 52px; }
 
 .seg { display: flex; border: 2px solid var(--text); }
 .seg button {
-  all: unset; padding: 6px 12px 5px; font-size: 14px; font-weight: 500;
+  all: unset; padding: 6px 12px 5px; font-size: 14px; font-weight: 500; white-space: nowrap;
   transition: background-color var(--t-hover) ease, color var(--t-hover) ease;
 }
 .seg button:hover { background: var(--block-hover); }
 .seg button[aria-pressed="true"] { background: var(--btn-bg); color: var(--btn-ink); }
+.seg button:disabled { opacity: .4; pointer-events: none; }
 .seg button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 /* each column is the hover target, wider and taller than its bar */
@@ -558,4 +599,7 @@ input:focus { outline: none; border-color: var(--orange); }
   .chart-pair, .records { grid-template-columns: 1fr; }
   .chart-pair { gap: 0; }
   .records > div:nth-child(2) { border-top: 0; }
+  #set-input-row { grid-template-columns: 1fr; gap: 12px; }
+  .history-item { grid-template-columns: 1fr auto; }
+  .history-time { grid-column: 1 / -1; padding-top: 0; }
 }

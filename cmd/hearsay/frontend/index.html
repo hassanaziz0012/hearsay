@@ -89,6 +89,16 @@
             <dd id="st-paste"></dd>
           </div>
         </dl>
+
+        <div class="history" id="st-history" hidden>
+          <div class="history-head">
+            <h3>Recent dictations</h3>
+            <button class="link small" id="st-history-clear" hidden>Clear</button>
+          </div>
+          <p class="dim small" id="st-history-empty" hidden>Your last 5 dictations will show up here so you can copy them again.</p>
+          <ul class="history-list" id="st-history-list"></ul>
+          <p class="field-msg" id="st-history-msg" role="status"></p>
+        </div>
       </section>
 
       <!-- Stats -->
@@ -228,6 +238,32 @@
             <label class="switch"><input type="checkbox" id="set-paste"><span></span></label>
           </div>
           <p class="field-msg" id="set-paste-msg" role="status"></p>
+        </div>
+
+        <div class="setting" id="set-input-row">
+          <div class="setting-text">
+            <h3>How text is inserted</h3>
+            <p id="set-input-help"></p>
+          </div>
+          <div class="setting-control">
+            <div class="seg" id="set-input-mode" role="group" aria-label="How text is inserted">
+              <button data-mode="type" aria-pressed="false">Type directly</button>
+              <button data-mode="restore" aria-pressed="false">Paste &amp; restore</button>
+              <button data-mode="paste" aria-pressed="false">Paste &amp; copy</button>
+            </div>
+          </div>
+          <p class="field-msg" id="set-input-msg" role="status"></p>
+        </div>
+
+        <div class="setting">
+          <div class="setting-text">
+            <h3>Recent dictations</h3>
+            <p>Keeps your last 5 dictations on this computer so you can copy them again from Status. Off: nothing you say is saved.</p>
+          </div>
+          <div class="setting-control">
+            <label class="switch"><input type="checkbox" id="set-history"><span></span></label>
+          </div>
+          <p class="field-msg" id="set-history-msg" role="status"></p>
         </div>
 
         <div class="setting">

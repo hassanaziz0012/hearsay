@@ -26,6 +26,12 @@ type config struct {
 	Serial string `json:"serial,omitempty"`
 	// false: copy to the clipboard only, don't send Ctrl+V.
 	Paste *bool `json:"paste,omitempty"`
+	// How text is inserted when Paste is true: "restore" (paste and restore previous
+	// clipboard, default), "type" (direct keyboard input, never touches clipboard), or
+	// "paste" (paste and leave on clipboard).
+	InputMode string `json:"inputMode,omitempty"`
+	// true: keep a local log of recent dictations (off by default).
+	History *bool `json:"history,omitempty"`
 	// Typing speed in words per minute from the window's typing test; the stats compare
 	// dictating with it. 0: never measured.
 	TypingWPM int `json:"typingWpm,omitempty"`

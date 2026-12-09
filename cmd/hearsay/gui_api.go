@@ -34,6 +34,8 @@ type State struct {
 	HotkeyLine       string     `json:"hotkeyLine"`
 	HotkeyError      string     `json:"hotkeyError"`
 	Paste            bool       `json:"paste"`
+	InputMode        string     `json:"inputMode"`      // "restore", "type", or "paste"
+	HistoryOn        bool       `json:"historyOn"`      // keep recent dictations locally
 	StatsOn          bool       `json:"statsOn"`        // dictations are counted for the Stats page
 	PasteForcedOff   bool       `json:"pasteForcedOff"` // HEARSAY_PASTE=0
 	Autostart        bool       `json:"autostart"`
@@ -101,6 +103,8 @@ func (api *API) State() State {
 		Hotkey:           spec,
 		HotkeyLine:       g.hotkeyLine,
 		Paste:            a.paste,
+		InputMode:        a.cfg.inputMode(),
+		HistoryOn:        a.cfg.historyOn(),
 		StatsOn:          a.cfg.statsOn(),
 		PasteForcedOff:   os.Getenv("HEARSAY_PASTE") == "0",
 		Autostart:        on,
@@ -451,6 +455,49 @@ func (api *API) SetPaste(on bool) error {
 	return nil
 }
 
+func (api *API) SetInputMode(mode string) error {
+	switch mode {
+	case inputModeRestore, inputModeType, inputModePaste:
+	default:
+		return fmt.Errorf("unknown input mode %q", mode)
+	}
+	return api.g.updateConfig(func(c *config) { c.InputMode = mode })
+}
+
+func (api *API) SetHistory(on bool) error {
+	if err := api.g.updateConfig(func(c *config) { c.History = &on }); err != nil {
+		return err
+	}
+	api.g.syncTrayHistory()
+	return nil
+}
+
+func (api *API) History() ([]HistoryItem, error) {
+	return loadHistory()
+}
+
+func (api *API) CopyHistory(text string) error {
+	return copyText(text)
+}
+
+func (api *API) DeleteHistory(id int64) error {
+	if err := deleteHistoryItem(id); err != nil {
+		return err
+	}
+	api.g.syncTrayHistory()
+	api.g.wails.Event.Emit("history")
+	return nil
+}
+
+func (api *API) ClearHistory() error {
+	if err := clearHistory(); err != nil {
+		return err
+	}
+	api.g.syncTrayHistory()
+	api.g.wails.Event.Emit("history")
+	return nil
+}
+
 func (api *API) SetAutostart(on bool) error {
 	exe, err := executable()
 	if err != nil {
@@ -624,6 +671,8 @@ func (api *API) report() string {
 		line("hotkey error", s.HotkeyError)
 	}
 	line("paste", s.Paste)
+	line("input mode", s.InputMode)
+	line("history", s.HistoryOn)
 	line("start at login", s.Autostart)
 	line("status", s.Status.State+" "+s.Status.Detail)
 	if s.Status.LastError != "" {

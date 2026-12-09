@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // firstTool returns the first of the commands that is installed.
@@ -50,6 +51,60 @@ func sendPaste() error {
 	}
 	if c == nil {
 		return errors.New("no key sender (install ydotool, wtype or xdotool)")
+	}
+	return exec.Command(c[0], c[1:]...).Run()
+}
+
+func readClipboardText() (string, bool) {
+	wl := []string{"wl-paste", "--no-newline"}
+	x := [][]string{{"xclip", "-selection", "clipboard", "-o"}, {"xsel", "--clipboard", "--output"}}
+	var c []string
+	if wayland() {
+		c = firstTool(append([][]string{wl}, x...)...)
+	} else {
+		c = firstTool(append(x, wl)...)
+	}
+	if c == nil {
+		return "", false
+	}
+	out, err := exec.Command(c[0], c[1:]...).Output()
+	if err != nil {
+		return "", false
+	}
+	return string(out), true
+}
+
+// pasteAndRestore pastes text via Ctrl+V and restores the previous clipboard text afterwards.
+func pasteAndRestore(text string) error {
+	prev, hadPrev := readClipboardText()
+	if err := copyText(text); err != nil {
+		return err
+	}
+	time.Sleep(50 * time.Millisecond)
+	err := sendPaste()
+	time.Sleep(180 * time.Millisecond)
+	if hadPrev {
+		_ = copyText(prev)
+	}
+	return err
+}
+
+// typeText types text directly into the focused window without touching the clipboard.
+func typeText(text string) error {
+	if text == "" {
+		return nil
+	}
+	wtype := []string{"wtype", "--", text}
+	xdotool := []string{"xdotool", "type", "--clearmodifiers", "--", text}
+	ydotool := []string{"ydotool", "type", "--", text}
+	var c []string
+	if wayland() {
+		c = firstTool(wtype, ydotool)
+	} else {
+		c = firstTool(xdotool, ydotool)
+	}
+	if c == nil {
+		return errors.New("no key sender (install wtype, xdotool or ydotool)")
 	}
 	return exec.Command(c[0], c[1:]...).Run()
 }

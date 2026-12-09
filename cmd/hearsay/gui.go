@@ -111,6 +111,7 @@ func (a *app) runGUI(show bool) error {
 	})
 
 	g.tray = g.newTray()
+	g.syncTrayHistory()
 	line, err := a.startHotkey()
 	g.setHotkey(line, err)
 	if err != nil && !show {
@@ -138,6 +139,28 @@ func (g *gui) setHotkey(line string, err error) {
 	g.wails.Event.Emit("state")
 }
 
+// syncTrayHistory shows "Copy last dictation" in the tray when history is enabled and
+// at least one recent dictation is saved.
+func (g *gui) syncTrayHistory() {
+	if !g.a.cfg.historyOn() {
+		g.tray.setHasLast(false)
+		return
+	}
+	items, err := loadHistory()
+	g.tray.setHasLast(err == nil && len(items) > 0)
+}
+
+func (g *gui) copyLastDictation() {
+	items, err := loadHistory()
+	if err != nil || len(items) == 0 {
+		g.syncTrayHistory()
+		return
+	}
+	if err := copyText(items[0].Text); err != nil {
+		fmt.Fprintln(g.a.log, "hearsay: copy last:", err)
+	}
+}
+
 // watchStatus follows the status file for the tray and the window.
 func (g *gui) watchStatus() {
 	shown := ""
@@ -146,6 +169,9 @@ func (g *gui) watchStatus() {
 		if st+"\t"+msg != shown {
 			shown = st + "\t" + msg
 			g.tray.show(st, msg)
+			if st == "idle" {
+				g.syncTrayHistory()
+			}
 			g.wails.Event.Emit("status", currentStatus())
 			g.checkPhoneApp()
 		}

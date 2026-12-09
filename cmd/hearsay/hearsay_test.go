@@ -504,3 +504,82 @@ func TestStatsOffAndExport(t *testing.T) {
 		t.Errorf("got:\n%s", got)
 	}
 }
+
+func TestInputModeAndHistory(t *testing.T) {
+	useConfigDir(t, t.TempDir())
+
+	// Default input mode is "restore", and unknown values fall back to "restore".
+	if got := (config{}).inputMode(); got != inputModeRestore {
+		t.Errorf("default inputMode = %q, want %q", got, inputModeRestore)
+	}
+	if got := (config{InputMode: "bogus"}).inputMode(); got != inputModeRestore {
+		t.Errorf("unknown inputMode = %q, want %q", got, inputModeRestore)
+	}
+	for _, m := range []string{inputModeType, inputModeRestore, inputModePaste} {
+		if got := (config{InputMode: m}).inputMode(); got != m {
+			t.Errorf("inputMode(%q) = %q", m, got)
+		}
+	}
+
+	// History is opt-in (off by default) and skips saving until enabled.
+	items, err := loadHistory()
+	if err != nil || len(items) != 0 {
+		t.Fatalf("empty history: %+v, %v", items, err)
+	}
+	a := &app{log: os.Stderr}
+	a.recordHistory("should not save by default", true)
+	if items, _ := loadHistory(); len(items) != 0 {
+		t.Fatalf("saved with default history off: %+v", items)
+	}
+
+	// When enabled, history saves newest-first, caps at historyLimit, and skips empty/cancelled/tests.
+	on := true
+	a.cfg.History = &on
+	a.recordHistory("ignored cancel", false)
+	a.recordHistory("   ", true)
+	a.noStats = true
+	a.recordHistory("ignored test", true)
+	a.noStats = false
+	for i := 1; i <= historyLimit+2; i++ {
+		a.recordHistory(fmt.Sprintf("dictation %d", i), true)
+	}
+	items, err = loadHistory()
+	if err != nil || len(items) != historyLimit {
+		t.Fatalf("got %d items, %v", len(items), err)
+	}
+	if items[0].Text != fmt.Sprintf("dictation %d", historyLimit+2) || items[historyLimit-1].Text != "dictation 3" {
+		t.Errorf("unexpected history order/cap: %+v", items)
+	}
+
+	// Turning history off stops saving new entries.
+	off := false
+	a.cfg.History = &off
+	a.recordHistory("should not save", true)
+	items, _ = loadHistory()
+	if len(items) != historyLimit || items[0].Text == "should not save" {
+		t.Errorf("saved with history off: %+v", items)
+	}
+
+	// Delete a single item by ID without disturbing the rest.
+	delID := items[1].ID
+	if err := deleteHistoryItem(delID); err != nil {
+		t.Fatal(err)
+	}
+	items, err = loadHistory()
+	if err != nil || len(items) != historyLimit-1 {
+		t.Fatalf("after single delete: %d items, %v", len(items), err)
+	}
+	for _, it := range items {
+		if it.ID == delID {
+			t.Errorf("deleted item %d still present", delID)
+		}
+	}
+
+	// Clear deletes the history file cleanly.
+	if err := clearHistory(); err != nil {
+		t.Fatal(err)
+	}
+	if items, err := loadHistory(); err != nil || len(items) != 0 {
+		t.Fatalf("after clear: %+v, %v", items, err)
+	}
+}

@@ -41,22 +41,63 @@ func (a *app) handOver(text string, paste bool) {
 	}
 }
 
-// deliver puts the text on the clipboard and, if enabled, pastes it into the focused field.
-func (a *app) deliver(text string) {
-	if err := copyText(text); err != nil {
-		a.logf("copy: %v", err)
-		a.notify("Done, but couldn't copy: "+err.Error(), 5000, true)
-		return
+const (
+	inputModeRestore = "restore"
+	inputModeType    = "type"
+	inputModePaste   = "paste"
+)
+
+func (c config) inputMode() string {
+	switch c.InputMode {
+	case inputModeType, inputModeRestore, inputModePaste:
+		return c.InputMode
+	default:
+		return inputModeRestore
 	}
-	a.copied = true
-	if a.paste {
-		time.Sleep(50 * time.Millisecond)
-		err := sendPaste()
-		if err == nil {
-			a.notify("Pasted", 2000, false)
+}
+
+// deliver inserts or copies text according to the user's paste and inputMode settings.
+func (a *app) deliver(text string) {
+	if !a.paste {
+		if err := copyText(text); err != nil {
+			a.logf("copy: %v", err)
+			a.notify("Done, but couldn't copy: "+err.Error(), 5000, true)
 			return
 		}
-		a.logf("paste: %v", err)
+		a.copied = true
+		a.notify("Copied to clipboard", 2000, false)
+		return
 	}
-	a.notify("Copied to clipboard", 2000, false)
+
+	switch a.cfg.inputMode() {
+	case inputModeType:
+		if err := typeText(text); err != nil {
+			a.logf("type: %v", err)
+			a.notify("Done, but couldn't type: "+err.Error(), 5000, true)
+			return
+		}
+		a.notify("Typed", 2000, false)
+	case inputModeRestore:
+		if err := pasteAndRestore(text); err != nil {
+			a.logf("paste & restore: %v", err)
+			a.notify("Done, but couldn't paste: "+err.Error(), 5000, true)
+			return
+		}
+		a.notify("Pasted", 2000, false)
+	default:
+		if err := copyText(text); err != nil {
+			a.logf("copy: %v", err)
+			a.notify("Done, but couldn't copy: "+err.Error(), 5000, true)
+			return
+		}
+		a.copied = true
+		time.Sleep(50 * time.Millisecond)
+		if err := sendPaste(); err == nil {
+			a.notify("Pasted", 2000, false)
+			return
+		} else {
+			a.logf("paste: %v", err)
+		}
+		a.notify("Copied to clipboard", 2000, false)
+	}
 }

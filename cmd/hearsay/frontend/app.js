@@ -64,6 +64,7 @@ async function refresh() {
   renderStatus(state.status);
   renderFacts();
   renderSettings();
+  loadHistory();
   $("tr-config").textContent = state.configPath;
   return state;
 }
@@ -171,7 +172,14 @@ function renderFacts() {
   he.textContent = s.hotkeyError;
   $("st-keyboard").textContent = s.keyboard || "Not chosen";
   $("st-nokeyboard").hidden = !s.phone || !!s.keyboardId;
-  $("st-paste").textContent = s.paste ? "Pasted where you're typing (and copied)" : "Copied to the clipboard only";
+  const pasteModes = {
+    type: "Typed directly (clipboard untouched)",
+    restore: "Pasted where you're typing (clipboard restored)",
+    paste: "Pasted where you're typing (and copied)",
+  };
+  $("st-paste").textContent = s.paste
+    ? (pasteModes[s.inputMode] || pasteModes.restore)
+    : "Copied to the clipboard only";
 }
 
 // ---------- navigation ----------
@@ -182,6 +190,7 @@ function showPage(name) {
   }
   for (const p of document.querySelectorAll(".page")) p.hidden = p.id !== "page-" + name;
   if (name !== "settings") stopRecording();
+  if (name === "status") loadHistory();
   if (name === "stats") loadStats(); else closeTyping();
 }
 for (const b of document.querySelectorAll(".nav")) b.onclick = () => showPage(b.dataset.page);
@@ -214,6 +223,117 @@ async function checkConnection() {
   }
 }
 $("st-check").onclick = checkConnection;
+
+// ---------- recent dictations ----------
+
+const copyIcon = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 5.5V2.5H2.5V10.5H5.5" stroke="currentColor" stroke-width="1.6"/></svg>`;
+const checkIcon = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5L6.5 12L13 4.5" stroke="currentColor" stroke-width="1.8"/></svg>`;
+const trashIcon = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 4.5H13.5M6 4.5V2.5H10V4.5M4.5 4.5L5 13.5H11L11.5 4.5M7 7.2V11M9 7.2V11" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/></svg>`;
+
+function formatHistoryTime(unixSec) {
+  const d = new Date(unixSec * 1000);
+  const now = new Date();
+  const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const startOfDay = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diffDays = Math.round((startOfDay(now) - startOfDay(d)) / 86400000);
+  if (diffDays === 0) return time;
+  if (diffDays === 1) return "Yesterday · " + time;
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " · " + time;
+}
+
+async function loadHistory() {
+  const box = $("st-history");
+  if (!state?.phone || !state.historyOn) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  try {
+    const items = await api("History");
+    say($("st-history-msg"), "");
+    renderHistory(items || []);
+  } catch (err) {
+    say($("st-history-msg"), errText(err), "bad");
+  }
+}
+
+function renderHistory(items) {
+  const list = $("st-history-list");
+  list.textContent = "";
+  const empty = items.length === 0;
+  $("st-history-empty").hidden = !empty;
+  $("st-history-clear").hidden = empty;
+  for (const item of items) {
+    const li = document.createElement("li");
+    li.className = "history-item";
+
+    const time = document.createElement("span");
+    time.className = "history-time";
+    time.textContent = formatHistoryTime(item.time);
+
+    const text = document.createElement("p");
+    text.className = "history-text";
+    text.textContent = item.text;
+
+    const actions = document.createElement("div");
+    actions.className = "history-actions";
+
+    const copyBtn = document.createElement("button");
+    copyBtn.className = "history-btn";
+    copyBtn.type = "button";
+    copyBtn.title = "Copy to clipboard";
+    copyBtn.setAttribute("aria-label", "Copy dictation");
+    copyBtn.innerHTML = copyIcon;
+    let timer = null;
+    copyBtn.onclick = async () => {
+      try {
+        await api("CopyHistory", item.text);
+        say($("st-history-msg"), "");
+        copyBtn.dataset.copied = "1";
+        copyBtn.title = "Copied";
+        copyBtn.innerHTML = checkIcon;
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          delete copyBtn.dataset.copied;
+          copyBtn.title = "Copy to clipboard";
+          copyBtn.innerHTML = copyIcon;
+        }, 1500);
+      } catch (err) {
+        say($("st-history-msg"), errText(err), "bad");
+      }
+    };
+
+    const delBtn = document.createElement("button");
+    delBtn.className = "history-btn danger";
+    delBtn.type = "button";
+    delBtn.title = "Delete dictation";
+    delBtn.setAttribute("aria-label", "Delete dictation");
+    delBtn.innerHTML = trashIcon;
+    delBtn.onclick = async () => {
+      try {
+        await api("DeleteHistory", item.id);
+        say($("st-history-msg"), "");
+        renderHistory(items.filter((x) => x.id !== item.id));
+      } catch (err) {
+        say($("st-history-msg"), errText(err), "bad");
+      }
+    };
+
+    actions.append(copyBtn, delBtn);
+    li.append(time, text, actions);
+    list.append(li);
+  }
+}
+
+$("st-history-clear").onclick = async () => {
+  try {
+    await api("ClearHistory");
+    say($("st-history-msg"), "");
+    renderHistory([]);
+  } catch (err) {
+    say($("st-history-msg"), errText(err), "bad");
+  }
+};
 
 // ---------- stats ----------
 
@@ -581,6 +701,21 @@ function renderSettings() {
     : "Press it once to start listening, again to paste what you said.";
   $("set-paste").checked = s.paste;
   $("set-paste").disabled = s.pasteForcedOff;
+  const shortcut = s.os === "darwin" ? "Cmd+V" : "Ctrl+V";
+  const inputHelp = {
+    type: "Types directly into the focused window without touching your clipboard.",
+    restore: `Pastes with ${shortcut}, hides it from clipboard history, and restores your previous clipboard.`,
+    paste: `Pastes with ${shortcut} and leaves the dictated text on your clipboard.`,
+  };
+  $("set-input-row").classList.toggle("disabled", !s.paste);
+  $("set-input-help").textContent = s.paste
+    ? (inputHelp[s.inputMode] || inputHelp.restore)
+    : "Turn on Paste the text above to insert automatically.";
+  for (const b of document.querySelectorAll("#set-input-mode button")) {
+    b.setAttribute("aria-pressed", String(b.dataset.mode === s.inputMode));
+    b.disabled = !s.paste;
+  }
+  $("set-history").checked = s.historyOn;
   $("set-login").checked = s.autostart;
   $("set-updates").checked = s.updatesOn;
   $("set-updates").disabled = !s.releaseBuild;
@@ -678,6 +813,30 @@ $("set-paste").onchange = async (e) => {
   } catch (err) {
     e.target.checked = !e.target.checked;
     say($("set-paste-msg"), errText(err), "bad");
+  }
+};
+
+for (const b of document.querySelectorAll("#set-input-mode button")) {
+  b.onclick = async () => {
+    if (!state || !state.paste || b.dataset.mode === state.inputMode) return;
+    try {
+      await api("SetInputMode", b.dataset.mode);
+      await refresh();
+      say($("set-input-msg"), "");
+    } catch (err) {
+      say($("set-input-msg"), errText(err), "bad");
+    }
+  };
+}
+
+$("set-history").onchange = async (e) => {
+  try {
+    await api("SetHistory", e.target.checked);
+    await refresh();
+    say($("set-history-msg"), "");
+  } catch (err) {
+    e.target.checked = !e.target.checked;
+    say($("set-history-msg"), errText(err), "bad");
   }
 };
 
@@ -1062,9 +1221,13 @@ Events.On("status", (ev) => {
   if (!state) return;
   state.status = ev.data;
   renderStatus(ev.data);
-  // A dictation just ended: the open Stats page counts it.
-  if (ev.data.state === "idle" && !$("page-stats").hidden && !$("main").hidden) loadStats();
+  // A dictation just ended: the open Stats or Status page shows it.
+  if (ev.data.state === "idle" && !$("main").hidden) {
+    if (!$("page-stats").hidden) loadStats();
+    if (!$("page-status").hidden) loadHistory();
+  }
 });
+Events.On("history", () => { if (state && !$("main").hidden) loadHistory(); });
 Events.On("state", () => { if (state) refresh(); });
 
 await refresh();

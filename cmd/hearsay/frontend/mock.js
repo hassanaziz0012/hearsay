@@ -13,7 +13,7 @@ const state = {
   phone: paired ? { name: "Hearsay on Pixel 9", addr: "192.168.18.57:47800" } : null,
   keyboard: "Gboard", keyboardId: "com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME",
   hotkey: "ctrl+alt+space", hotkeyName: "Ctrl+Alt+Space", hotkeyLine: "Hotkey: Ctrl+Alt+Space", hotkeyError: "",
-  paste: true, statsOn: true, pasteForcedOff: false, autostart: true, autostartOther: false,
+  paste: true, inputMode: "restore", historyOn: true, statsOn: true, pasteForcedOff: false, autostart: true, autostartOther: false,
   status: { state: st, label: labels[st], detail: "", lastError: st === "error" ? "The phone didn't answer in time. Check that it's on and on the same Wi-Fi as this computer." : "" },
   configPath: "/home/you/.config/hearsay/config.json", logPath: "/run/user/1000/hearsay/hearsay.log",
   releaseUrl: "https://github.com/hassanaziz0012/hearsay/releases/latest/download/hearsay.apk",
@@ -54,9 +54,23 @@ function mockStats() {
   };
 }
 
+const nowSec = Math.floor(Date.now() / 1000);
+let mockHistory = [
+  { id: 3, time: nowSec - 120, text: "Remind me to send the invoice to Sam before Friday." },
+  { id: 2, time: nowSec - 600, text: "Let's move Thursday's design review to two o'clock so everyone can join." },
+  { id: 1, time: nowSec - 86400, text: "Pick up coffee beans and oat milk on the way home." },
+];
+
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const methods = {
   State: () => state,
+  SetPaste: (on) => { state.paste = on; },
+  SetInputMode: (mode) => { state.inputMode = mode; },
+  SetHistory: (on) => { state.historyOn = on; },
+  History: () => mockHistory,
+  CopyHistory: async (text) => { try { await navigator.clipboard.writeText(text); } catch {} },
+  DeleteHistory: (id) => { mockHistory = mockHistory.filter((it) => it.id !== id); },
+  ClearHistory: () => { mockHistory = []; },
   InstallQR: () => ({ size: 5, path: "M0 0h5v5h-5z" }),
   FindPhones: async () => { await wait(1500); return [{ name: "Hearsay on Pixel 9", addr: "192.168.18.57:47800" }]; },
   CheckAddress: (a) => ({ name: "phone", addr: a + ":47800" }),
