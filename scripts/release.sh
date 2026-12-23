@@ -68,9 +68,10 @@ lock=$HOME/.cache/phantom-android-gradle.lock
 mkdir -p "$(dirname "$lock")"
 flock "$lock" ./gradlew -q assembleRelease 2>&1 | grep -v "^w:" || true
 [ -f "$apk" ] || { echo "the phone app didn't build, or has no signing key" >&2; exit 1; }
-"$bt/aapt2" dump badging "$apk" | head -1 | grep -o "versionCode='[0-9]*' versionName='[^']*'"
+# No `head`: it stops reading early, which can fail the whole pipe.
+"$bt/aapt2" dump badging "$apk" | grep -o "versionCode='[0-9]*' versionName='[^']*'"
 # The computer program knows which phone app it came with, to tell when the phone's is older.
-vc=$("$bt/aapt2" dump badging "$apk" | head -1 | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p")
+vc=$("$bt/aapt2" dump badging "$apk" | sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p")
 [ -n "$vc" ] || { echo "couldn't read the APK's versionCode" >&2; exit 1; }
 cert() { "$bt/apksigner" verify --print-certs "$1" | sed -n 's/.*SHA-256 digest: //p' | head -1; }
 new=$(cert "$apk")
