@@ -39,6 +39,9 @@ if [ "$what" = all ] || [ "$what" = go ]; then
 fi
 if [ "$what" = all ] || [ "$what" = app ]; then
 	# Warnings (lines starting with "w:") aren't failures.
-	step "kotlin compile" bash -c './gradlew -q --offline :app:compileDebugKotlin 2>&1 | grep -v "^w:"; exit ${PIPESTATUS[0]}'
+	# One Gradle build at a time on this machine, whichever app it's for.
+	lock=$HOME/.cache/phantom-android-gradle.lock
+	mkdir -p "$(dirname "$lock")"
+	step "kotlin compile" flock "$lock" bash -c './gradlew -q :app:compileDebugKotlin 2>&1 | grep -v "^w:"; exit ${PIPESTATUS[0]}'
 fi
 exit $failed

@@ -25,7 +25,8 @@ README covers what users see; this file covers working on the code.
 - `scripts/check.sh`: gofmt, go vet (Linux + Windows), go test, Kotlin compile. Prints only
   failures. `scripts/check.sh go` / `app` for one side. Run it after every change.
   A darwin `go vet` always fails here (Wails needs cgo for macOS); that's expected.
-- `scripts/release.sh vX.Y.Z [--publish]`: the whole release (see the script's header).
+- `scripts/release.sh [vX.Y.Z] [--dry-run|--publish]`: the whole release (see the script's header).
+- `scripts/screenshot.sh [home|new] [--dark] [--tap LABEL]`: a PNG of the phone app without a phone.
 - `scripts/package-linux.sh [--install]`: a distro package of the working tree (Arch only
   so far: `bin/pkg-arch/hearsay-*.pkg.tar.zst`). `scripts/aur.sh vX.Y.Z [--publish]`:
   after a release, points the AUR's `hearsay-bin` (`packaging/arch/PKGBUILD`) at it.

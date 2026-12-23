@@ -20,7 +20,7 @@ vcode=$(sed -n 's/^ *versionCode = \([0-9]*\)/\1/p' app/build.gradle.kts)
 apk=app/build/outputs/apk/release/app-release.apk
 
 echo "== phone app $vname ($vcode)"
-./gradlew -q --offline assembleRelease 2>&1 | grep -v "^w:" || true
+./gradlew -q assembleRelease 2>&1 | grep -v "^w:" || true
 [ -f "$apk" ] || { echo "no $apk" >&2; exit 1; }
 cp "$apk" cmd/hearsay/apk/hearsay.apk # what `hearsay setup --adb` installs
 
