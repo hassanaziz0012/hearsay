@@ -22,13 +22,15 @@ type config struct {
 	Keyboard string `json:"keyboard"`
 	// Global hotkey for `hearsay run`, e.g. "ctrl+alt+space"; "none" for no hotkey.
 	Hotkey string `json:"hotkey,omitempty"`
+	// false: don't register bare Esc while listening to cancel the active dictation.
+	EscCancel *bool `json:"escCancel,omitempty"`
 	// adb serial of the phone, when more than one device is connected (setup, diagnose).
 	Serial string `json:"serial,omitempty"`
 	// false: copy to the clipboard only, don't send Ctrl+V.
 	Paste *bool `json:"paste,omitempty"`
-	// How text is inserted when Paste is true: "restore" (paste and restore previous
-	// clipboard, default), "type" (direct keyboard input, never touches clipboard), or
-	// "paste" (paste and leave on clipboard).
+	// How text is inserted when Paste is true: "paste" (paste and leave on clipboard,
+	// default), "restore" (paste and restore previous clipboard), or "type" (direct
+	// keyboard input, never touches clipboard).
 	InputMode string `json:"inputMode,omitempty"`
 	// true: keep a local log of recent dictations (off by default).
 	History *bool `json:"history,omitempty"`
@@ -115,6 +117,9 @@ func saveConfig(c config) error {
 // "error", or "retry" (an error the next press recovers from), a tab, and a message.
 func (a *app) status(st, msg string) {
 	writeAtomic(runFile("status"), []byte(st+"\t"+msg+"\n"))
+	if a.onStatus != nil {
+		a.onStatus(st)
+	}
 }
 
 func readStatus() (st, msg string, age time.Duration) {
@@ -243,19 +248,44 @@ func (l *rotatingLog) Write(b []byte) (int, error) {
 	defer l.mu.Unlock()
 	if l.size > logMax {
 		// Another process may have rotated it already: then only reopen.
+		same := false
 		if fi, err := os.Stat(l.path); err == nil {
 			if cur, err := l.f.Stat(); err == nil && os.SameFile(fi, cur) {
-				os.Rename(l.path, l.path+".1")
+				same = true
 			}
 		}
-		old := l.f
-		if err := l.open(); err != nil {
-			l.f = old // keep writing where we were
+		if same {
+			// Close before rotating: Windows won't rename an open file. l.open() checks
+			// the size again and moves it to path.1 before opening a fresh file.
+			l.f.Close()
+			if err := l.open(); err != nil {
+				l.f = nil
+				return 0, err
+			}
 		} else {
-			old.Close()
+			old := l.f
+			if err := l.open(); err != nil {
+				l.f = old // keep writing where we were
+			} else {
+				old.Close()
+			}
 		}
+	}
+	if l.f == nil {
+		return 0, errors.New("log file closed")
 	}
 	n, err := l.f.Write(b)
 	l.size += int64(n)
 	return n, err
+}
+
+func (l *rotatingLog) Close() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.f == nil {
+		return nil
+	}
+	err := l.f.Close()
+	l.f = nil
+	return err
 }

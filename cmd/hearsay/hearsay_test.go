@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"reflect"
@@ -114,6 +115,9 @@ func TestRotatingLog(t *testing.T) {
 	w, err := openLog()
 	if err != nil {
 		t.Fatal(err)
+	}
+	if c, ok := w.(io.Closer); ok {
+		defer c.Close()
 	}
 	line := []byte(strings.Repeat("x", 1023) + "\n")
 	for range logMax/len(line) + 1 { // just past logMax
@@ -508,12 +512,12 @@ func TestStatsOffAndExport(t *testing.T) {
 func TestInputModeAndHistory(t *testing.T) {
 	useConfigDir(t, t.TempDir())
 
-	// Default input mode is "restore", and unknown values fall back to "restore".
-	if got := (config{}).inputMode(); got != inputModeRestore {
-		t.Errorf("default inputMode = %q, want %q", got, inputModeRestore)
+	// Default input mode is "paste", and unknown values fall back to it.
+	if got := (config{}).inputMode(); got != inputModePaste {
+		t.Errorf("default inputMode = %q, want %q", got, inputModePaste)
 	}
-	if got := (config{InputMode: "bogus"}).inputMode(); got != inputModeRestore {
-		t.Errorf("unknown inputMode = %q, want %q", got, inputModeRestore)
+	if got := (config{InputMode: "bogus"}).inputMode(); got != inputModePaste {
+		t.Errorf("unknown inputMode = %q, want %q", got, inputModePaste)
 	}
 	for _, m := range []string{inputModeType, inputModeRestore, inputModePaste} {
 		if got := (config{InputMode: m}).inputMode(); got != m {
@@ -581,5 +585,19 @@ func TestInputModeAndHistory(t *testing.T) {
 	}
 	if items, err := loadHistory(); err != nil || len(items) != 0 {
 		t.Fatalf("after clear: %+v, %v", items, err)
+	}
+}
+
+func TestEscCancelConfig(t *testing.T) {
+	if !(config{}).escCancelOn() {
+		t.Error("default escCancelOn should be true")
+	}
+	off := false
+	if (config{EscCancel: &off}).escCancelOn() {
+		t.Error("escCancelOn should be false when disabled")
+	}
+	on := true
+	if !(config{EscCancel: &on}).escCancelOn() {
+		t.Error("escCancelOn should be true when enabled")
 	}
 }

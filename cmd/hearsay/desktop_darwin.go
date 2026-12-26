@@ -14,7 +14,8 @@ func copyText(text string) error {
 
 func readClipboardText() (string, bool) {
 	out, err := exec.Command("pbpaste").Output()
-	if err != nil {
+	// Empty also when an image or files are copied, which pbpaste can't read.
+	if err != nil || len(out) == 0 {
 		return "", false
 	}
 	return string(out), true
@@ -34,12 +35,15 @@ func pasteAndRestore(text string) error {
 		return err
 	}
 	time.Sleep(50 * time.Millisecond)
-	err := sendPaste()
+	if err := sendPaste(); err != nil {
+		return err // the text stays on the clipboard
+	}
 	time.Sleep(180 * time.Millisecond)
-	if hadPrev {
+	// Leave the clipboard alone if something else was copied meanwhile.
+	if now, ok := readClipboardText(); hadPrev && ok && now == text {
 		_ = copyText(prev)
 	}
-	return err
+	return nil
 }
 
 // typeText types text directly into the focused window without touching the clipboard.

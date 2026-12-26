@@ -85,7 +85,11 @@ function renderStatus(st) {
   const sub = $("st-sub");
   sub.textContent = "";
   if (st.state === "listening") {
-    sub.textContent = "Talk to your phone. Press again to paste.";
+    if (state.escCancel && !state.wayland) {
+      sub.append("Talk to your phone. Press again to paste, or ", keycaps("esc", state.os), " to cancel.");
+    } else {
+      sub.textContent = "Talk to your phone. Press again to paste.";
+    }
   } else if (st.state === "busy") {
     sub.textContent = "Talking to the phone…";
   } else if (st.state === "retry") {
@@ -164,9 +168,12 @@ function renderFacts() {
   hk.textContent = "";
   if (s.hotkey === "none") hk.textContent = "Off";
   else hk.append(keycaps(s.hotkey, s.os));
-  $("st-hotkey-line").textContent = s.wayland
+  const baseHotkeyLine = s.wayland
     ? (s.desktopShortcuts ? "A desktop shortcut runs Hearsay (Wayland has no app hotkeys)." : "Set as a shortcut in your desktop's settings.")
     : (s.hotkeyError ? "Not working" : "Works in any app.");
+  $("st-hotkey-line").textContent = !s.wayland && s.escCancel
+    ? `${baseHotkeyLine} Esc cancels while listening.`
+    : baseHotkeyLine;
   const he = $("st-hotkey-error");
   he.hidden = !s.hotkeyError;
   he.textContent = s.hotkeyError;
@@ -178,7 +185,7 @@ function renderFacts() {
     paste: "Pasted where you're typing (and copied)",
   };
   $("st-paste").textContent = s.paste
-    ? (pasteModes[s.inputMode] || pasteModes.restore)
+    ? (pasteModes[s.inputMode] || pasteModes.paste)
     : "Copied to the clipboard only";
 }
 
@@ -699,17 +706,22 @@ function renderSettings() {
   $("set-hotkey-help").textContent = s.wayland && !s.desktopShortcuts
     ? "On Wayland, apps can't set hotkeys. Add a shortcut in your desktop's keyboard settings that runs: " + s.toggleCommand
     : "Press it once to start listening, again to paste what you said.";
+  $("set-esc-cancel").checked = s.escCancel;
+  $("set-esc-cancel").disabled = s.wayland;
+  $("set-esc-cancel-help").textContent = s.wayland
+    ? "On Wayland, apps can't grab Esc while listening."
+    : "Cancels an active dictation with a single tap of Esc. Only active while listening.";
   $("set-paste").checked = s.paste;
   $("set-paste").disabled = s.pasteForcedOff;
   const shortcut = s.os === "darwin" ? "Cmd+V" : "Ctrl+V";
   const inputHelp = {
     type: "Types directly into the focused window without touching your clipboard.",
-    restore: `Pastes with ${shortcut}, hides it from clipboard history, and restores your previous clipboard.`,
+    restore: `Pastes with ${shortcut}, then puts back ${s.os === "darwin" ? "the text" : "what"} you had copied.`,
     paste: `Pastes with ${shortcut} and leaves the dictated text on your clipboard.`,
   };
   $("set-input-row").classList.toggle("disabled", !s.paste);
   $("set-input-help").textContent = s.paste
-    ? (inputHelp[s.inputMode] || inputHelp.restore)
+    ? (inputHelp[s.inputMode] || inputHelp.paste)
     : "Turn on Paste the text above to insert automatically.";
   for (const b of document.querySelectorAll("#set-input-mode button")) {
     b.setAttribute("aria-pressed", String(b.dataset.mode === s.inputMode));
@@ -804,6 +816,17 @@ async function setHotkey(spec) {
   }
 }
 $("set-hotkey-none").onclick = () => setHotkey("none");
+
+$("set-esc-cancel").onchange = async (e) => {
+  try {
+    await api("SetEscCancel", e.target.checked);
+    await refresh();
+    say($("set-esc-cancel-msg"), "");
+  } catch (err) {
+    e.target.checked = !e.target.checked;
+    say($("set-esc-cancel-msg"), errText(err), "bad");
+  }
+};
 
 $("set-paste").onchange = async (e) => {
   try {

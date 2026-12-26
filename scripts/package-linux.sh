@@ -33,7 +33,7 @@ out=bin/pkg-arch
 src=$out/files # not src/: that is makepkg's own
 
 echo "== phone app $vname ($vcode)"
-./gradlew -q --offline assembleRelease 2>&1 | grep -v "^w:" || true
+./gradlew -q assembleRelease 2>&1 | grep -v "^w:" || true
 apk=app/build/outputs/apk/release/app-release.apk
 [ -f "$apk" ] || { echo "no $apk" >&2; exit 1; }
 cp "$apk" cmd/hearsay/apk/hearsay.apk # embedded, for `hearsay setup --adb`

@@ -47,4 +47,24 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+}
+
+// For scripts/screenshot.sh only; the app itself uses no AndroidX.
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.16")
+    testImplementation("androidx.test:core:1.7.0")
+}
+
+// Robolectric downloads its android-all jar from Maven Central, which rate-limits cloud IPs (429).
+tasks.withType<Test>().configureEach {
+    systemProperty(
+        "robolectric.dependency.repo.url",
+        "https://maven-central.storage-download.googleapis.com/maven2/",
+    )
+    systemProperty("robolectric.dependency.repo.id", "central-mirror")
 }

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Builds a release into bin/release-VERSION, and with --publish puts it on GitHub.
 #
-#   scripts/release.sh v0.4.0              build and package only
-#   scripts/release.sh v0.4.0 --publish    also push, tag and create the GitHub release
+#   scripts/release.sh [vX.Y.Z]              build and package only (default version: the next patch)
+#   scripts/release.sh [vX.Y.Z] --dry-run    the same, then say what --publish would do or still needs
+#   scripts/release.sh vX.Y.Z --publish      also push, tag and create the GitHub release
 #
 # Steps: signed APK -> check its signing key against the latest release's APK -> embed
 # it in cmd/hearsay/apk -> stripped Linux (cgo) and Windows (no cgo) binaries with the
@@ -11,20 +12,45 @@
 #
 # Before publishing: commit everything, write bin/release-VERSION/notes.md (the release
 # text), and bump versionCode/versionName in app/build.gradle.kts if the phone app changed
-# (a higher versionCode is what lets the APK install over the old one).
+# (a higher versionCode is what lets the APK install over the old one). It checks all three.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-V=${1:-}
-PUBLISH=${2:-}
-[[ $V =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "usage: $0 vX.Y.Z [--publish]" >&2; exit 2; }
-[ -z "$PUBLISH" ] || [ "$PUBLISH" = --publish ] || { echo "unknown option $PUBLISH" >&2; exit 2; }
+V="" PUBLISH="" DRY=""
+for a in "$@"; do
+	case "$a" in
+	--publish) PUBLISH=1 ;;
+	--dry-run) DRY=1 ;;
+	v[0-9]*.[0-9]*.[0-9]*) V=$a ;;
+	*) echo "usage: $0 [vX.Y.Z] [--dry-run | --publish]" >&2; exit 2 ;;
+	esac
+done
+[ -z "$PUBLISH" ] || [ -z "$DRY" ] || { echo "--dry-run and --publish don't go together" >&2; exit 2; }
+[ -z "$PUBLISH" ] || [ -n "$V" ] || { echo "say which version to publish: $0 vX.Y.Z --publish" >&2; exit 2; }
+last=$(git tag --list 'v*' --sort=-v:refname | head -1)
+if [ -z "$V" ]; then
+	IFS=. read -r major minor patch <<<"${last#v}"
+	V="v$major.$minor.$((patch + 1))"
+fi
+[[ $V =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "the version must look like v1.2.3" >&2; exit 2; }
 R=bin/release-$V
 
+# What publishing needs, one line each.
+version_code() { sed -n 's/^ *versionCode = \([0-9]*\).*/\1/p'; }
+problems() {
+	[ -z "$(git status --porcelain --untracked-files=no)" ] || echo "uncommitted changes: commit them first"
+	! git rev-parse -q --verify "refs/tags/$V" >/dev/null || echo "tag $V exists already"
+	[ -s "$R/notes.md" ] || echo "write the release text in $R/notes.md"
+	[ -f keystore.properties ] || [ -n "${HEARSAY_KEYSTORE:-}" ] || echo "keystore.properties is missing, so the APK can't be signed"
+	gh auth status >/dev/null 2>&1 || echo "GitHub isn't set up here: run gh auth login"
+	if [ -n "$last" ] && ! git diff --quiet "$last" -- app/src/main &&
+		[ "$(version_code <app/build.gradle.kts)" -le "$(git show "$last:app/build.gradle.kts" | version_code)" ]; then
+		echo "the phone app changed since $last: raise versionCode and versionName in app/build.gradle.kts, or phones won't update"
+	fi
+}
 if [ -n "$PUBLISH" ]; then
-	[ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "commit your changes first" >&2; exit 1; }
-	! git rev-parse -q --verify "refs/tags/$V" >/dev/null || { echo "tag $V exists already" >&2; exit 1; }
-	[ -f "$R/notes.md" ] || { echo "write $R/notes.md (the release text) first" >&2; exit 1; }
+	todo=$(problems)
+	[ -z "$todo" ] || { echo "$todo" >&2; exit 1; }
 fi
 
 sdk=$(sed -n 's/^sdk.dir=//p' local.properties 2>/dev/null)
@@ -35,12 +61,17 @@ echo "== checks"
 scripts/check.sh
 
 echo "== phone app"
-./gradlew -q --offline assembleRelease 2>&1 | grep -v "^w:" || true
 apk=app/build/outputs/apk/release/app-release.apk
-[ -f "$apk" ] || { echo "no $apk" >&2; exit 1; }
-"$bt/aapt2" dump badging "$apk" | head -1 | grep -o "versionCode='[0-9]*' versionName='[^']*'"
+rm -f "$apk" # so a failed build can't ship the last one
+# One Gradle build at a time on this machine, whichever app it's for.
+lock=$HOME/.cache/phantom-android-gradle.lock
+mkdir -p "$(dirname "$lock")"
+flock "$lock" ./gradlew -q assembleRelease 2>&1 | grep -v "^w:" || true
+[ -f "$apk" ] || { echo "the phone app didn't build, or has no signing key" >&2; exit 1; }
+# No `head`: it stops reading early, which can fail the whole pipe.
+"$bt/aapt2" dump badging "$apk" | grep -o "versionCode='[0-9]*' versionName='[^']*'"
 # The computer program knows which phone app it came with, to tell when the phone's is older.
-vc=$("$bt/aapt2" dump badging "$apk" | head -1 | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p")
+vc=$("$bt/aapt2" dump badging "$apk" | sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p")
 [ -n "$vc" ] || { echo "couldn't read the APK's versionCode" >&2; exit 1; }
 cert() { "$bt/apksigner" verify --print-certs "$1" | sed -n 's/.*SHA-256 digest: //p' | head -1; }
 new=$(cert "$apk")
@@ -80,6 +111,14 @@ with zipfile.ZipFile("hearsay-windows-amd64.zip", "w", zipfile.ZIP_DEFLATED) as 
 	ls -l hearsay.apk hearsay-windows-amd64.zip hearsay-linux-amd64.tar.gz
 )
 
+if [ -n "$DRY" ]; then
+	echo "Dry run: $V is built in $R; nothing was pushed or published."
+	todo=$(problems)
+	[ -z "$todo" ] || { echo "Before --publish:"; echo "$todo" | sed 's/^/  - /'; }
+	echo "Commits since $last:"
+	git log --no-merges --format='  - %s' "$last..HEAD"
+	exit 0
+fi
 if [ -z "$PUBLISH" ]; then
 	echo "Built in $R. Publish with: $0 $V --publish"
 	exit 0

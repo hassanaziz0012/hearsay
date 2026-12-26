@@ -33,6 +33,7 @@ type State struct {
 	HotkeyName       string     `json:"hotkeyName"`
 	HotkeyLine       string     `json:"hotkeyLine"`
 	HotkeyError      string     `json:"hotkeyError"`
+	EscCancel        bool       `json:"escCancel"` // press Esc while listening to cancel
 	Paste            bool       `json:"paste"`
 	InputMode        string     `json:"inputMode"`      // "restore", "type", or "paste"
 	HistoryOn        bool       `json:"historyOn"`      // keep recent dictations locally
@@ -102,6 +103,7 @@ func (api *API) State() State {
 		KeyboardID:       a.cfg.Keyboard,
 		Hotkey:           spec,
 		HotkeyLine:       g.hotkeyLine,
+		EscCancel:        a.cfg.escCancelOn(),
 		Paste:            a.paste,
 		InputMode:        a.cfg.inputMode(),
 		HistoryOn:        a.cfg.historyOn(),
@@ -428,6 +430,16 @@ func (api *API) SetHotkey(spec string) error {
 	return g.updateConfig(func(c *config) { c.Hotkey = spec })
 }
 
+// SetEscCancel enables or disables cancelling an active dictation with a single Esc press.
+func (api *API) SetEscCancel(on bool) error {
+	if err := api.g.updateConfig(func(c *config) { c.EscCancel = &on }); err != nil {
+		return err
+	}
+	st, _ := trayDisplay()
+	api.g.syncCancelEsc(st)
+	return nil
+}
+
 // PauseHotkey turns the hotkey off while the window records a new one, so pressing the
 // current one there doesn't start a dictation.
 func (api *API) PauseHotkey(pause bool) {
@@ -441,8 +453,11 @@ func (api *API) PauseHotkey(pause bool) {
 	}
 	if pause {
 		unregisterHotkeys()
+		unregisterCancelEsc()
 	} else {
 		g.setHotkey(g.a.startHotkey())
+		st, _ := trayDisplay()
+		g.syncCancelEsc(st)
 	}
 }
 
@@ -670,6 +685,7 @@ func (api *API) report() string {
 	if s.HotkeyError != "" {
 		line("hotkey error", s.HotkeyError)
 	}
+	line("esc cancel", s.EscCancel)
 	line("paste", s.Paste)
 	line("input mode", s.InputMode)
 	line("history", s.HistoryOn)

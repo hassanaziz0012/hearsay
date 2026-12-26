@@ -112,6 +112,8 @@ func (a *app) runGUI(show bool) error {
 
 	g.tray = g.newTray()
 	g.syncTrayHistory()
+	a.onStatus = func(st string) { g.syncCancelEsc(st) }
+	defer unregisterCancelEsc()
 	line, err := a.startHotkey()
 	g.setHotkey(line, err)
 	if err != nil && !show {
@@ -133,7 +135,7 @@ func (g *gui) show() {
 
 func (g *gui) setHotkey(line string, err error) {
 	g.mu.Lock()
-	g.hotkeyLine, g.hotkeyErr = line, err
+	g.hotkeyLine, g.hotkeyErr, g.hotkeyPause = line, err, false
 	g.mu.Unlock()
 	g.tray.setHotkey(line)
 	g.wails.Event.Emit("state")
@@ -161,6 +163,24 @@ func (g *gui) copyLastDictation() {
 	}
 }
 
+// syncCancelEsc registers bare Esc only while Hearsay is actively listening and the
+// setting is enabled, releasing it immediately once dictation ends.
+func (g *gui) syncCancelEsc(st string) {
+	g.mu.Lock()
+	paused := g.hotkeyPause
+	g.mu.Unlock()
+	if !wayland() && !paused && st == "listening" && g.a.cfg.escCancelOn() {
+		if err := registerCancelEsc(func() {
+			unregisterCancelEsc()
+			go g.a.trayAction(g.a.cancelIfListening)
+		}); err != nil {
+			fmt.Fprintf(g.a.log, "hearsay: esc cancel: %v\n", err)
+		}
+		return
+	}
+	unregisterCancelEsc()
+}
+
 // watchStatus follows the status file for the tray and the window.
 func (g *gui) watchStatus() {
 	shown := ""
@@ -168,6 +188,7 @@ func (g *gui) watchStatus() {
 		st, msg := trayDisplay()
 		if st+"\t"+msg != shown {
 			shown = st + "\t" + msg
+			g.syncCancelEsc(st)
 			g.tray.show(st, msg)
 			if st == "idle" {
 				g.syncTrayHistory()
