@@ -43,7 +43,8 @@ type tray struct {
 	icon                          *application.SystemTray
 	menu                          *application.Menu
 	label, detail, hotkey, toggle *application.MenuItem
-	cancel, update, phoneUpdate   *application.MenuItem
+	cancel, copyLast              *application.MenuItem
+	update, phoneUpdate           *application.MenuItem
 }
 
 func (g *gui) newTray() *tray {
@@ -57,6 +58,9 @@ func (g *gui) newTray() *tray {
 	})
 	t.cancel = t.menu.Add("Cancel").SetHidden(true).OnClick(func(*application.Context) {
 		go g.a.trayAction(func() error { return g.a.stop(false) })
+	})
+	t.copyLast = t.menu.Add("Copy last dictation").SetHidden(true).OnClick(func(*application.Context) {
+		go g.copyLastDictation()
 	})
 	t.menu.AddSeparator()
 	// A new release: opens the window, where its banner has "Update now".
@@ -98,6 +102,8 @@ func (t *tray) setHotkey(line string) { t.hotkey.SetLabel(line) }
 
 // setUpdate shows label as the update item, or hides it ("").
 func (t *tray) setUpdate(label string) { t.update.SetLabel(label).SetHidden(label == "") }
+
+func (t *tray) setHasLast(has bool) { t.copyLast.SetHidden(!has) }
 
 func (t *tray) setIcon(name string) {
 	read := func(f string) []byte {

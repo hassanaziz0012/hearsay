@@ -41,22 +41,58 @@ func (a *app) handOver(text string, paste bool) {
 	}
 }
 
-// deliver puts the text on the clipboard and, if enabled, pastes it into the focused field.
+const (
+	inputModeRestore = "restore"
+	inputModeType    = "type"
+	inputModePaste   = "paste"
+)
+
+func (c config) inputMode() string {
+	switch c.InputMode {
+	case inputModeType, inputModeRestore, inputModePaste:
+		return c.InputMode
+	default:
+		return inputModePaste
+	}
+}
+
+// deliver inserts or copies text according to the user's paste and inputMode settings. If
+// the text can't be inserted, it's left on the clipboard, so a dictation is never lost.
 func (a *app) deliver(text string) {
+	if a.paste {
+		var err error
+		done := "Pasted"
+		switch a.cfg.inputMode() {
+		case inputModeType:
+			done = "Typed"
+			err = typeText(text)
+		case inputModeRestore:
+			err = pasteAndRestore(text)
+		default:
+			if !a.copy(text) {
+				return
+			}
+			time.Sleep(50 * time.Millisecond)
+			err = sendPaste()
+		}
+		if err == nil {
+			a.notify(done, 2000, false)
+			return
+		}
+		a.logf("%s: %v", a.cfg.inputMode(), err)
+	}
+	if a.copied || a.copy(text) {
+		a.notify("Copied to clipboard", 2000, false)
+	}
+}
+
+// copy puts the text on the clipboard, or tells the user why it can't.
+func (a *app) copy(text string) bool {
 	if err := copyText(text); err != nil {
 		a.logf("copy: %v", err)
 		a.notify("Done, but couldn't copy: "+err.Error(), 5000, true)
-		return
+		return false
 	}
 	a.copied = true
-	if a.paste {
-		time.Sleep(50 * time.Millisecond)
-		err := sendPaste()
-		if err == nil {
-			a.notify("Pasted", 2000, false)
-			return
-		}
-		a.logf("paste: %v", err)
-	}
-	a.notify("Copied to clipboard", 2000, false)
+	return true
 }

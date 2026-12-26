@@ -109,6 +109,7 @@ func (a *app) showReply(r phoneReply, paste bool) error {
 		a.logf("got %d chars", len([]rune(r.Text)))
 		a.handOver(r.Text, paste)
 		a.recordDictation(r.Text, paste, a.asked)
+		a.recordHistory(r.Text, paste)
 		a.status("idle", "")
 	}
 	return nil

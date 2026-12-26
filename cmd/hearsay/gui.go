@@ -111,6 +111,7 @@ func (a *app) runGUI(show bool) error {
 	})
 
 	g.tray = g.newTray()
+	g.syncTrayHistory()
 	a.onStatus = func(st string) { g.syncCancelEsc(st) }
 	defer unregisterCancelEsc()
 	line, err := a.startHotkey()
@@ -140,6 +141,28 @@ func (g *gui) setHotkey(line string, err error) {
 	g.wails.Event.Emit("state")
 }
 
+// syncTrayHistory shows "Copy last dictation" in the tray when history is enabled and
+// at least one recent dictation is saved.
+func (g *gui) syncTrayHistory() {
+	if !g.a.cfg.historyOn() {
+		g.tray.setHasLast(false)
+		return
+	}
+	items, err := loadHistory()
+	g.tray.setHasLast(err == nil && len(items) > 0)
+}
+
+func (g *gui) copyLastDictation() {
+	items, err := loadHistory()
+	if err != nil || len(items) == 0 {
+		g.syncTrayHistory()
+		return
+	}
+	if err := copyText(items[0].Text); err != nil {
+		fmt.Fprintln(g.a.log, "hearsay: copy last:", err)
+	}
+}
+
 // syncCancelEsc registers bare Esc only while Hearsay is actively listening and the
 // setting is enabled, releasing it immediately once dictation ends.
 func (g *gui) syncCancelEsc(st string) {
@@ -167,6 +190,9 @@ func (g *gui) watchStatus() {
 			shown = st + "\t" + msg
 			g.syncCancelEsc(st)
 			g.tray.show(st, msg)
+			if st == "idle" {
+				g.syncTrayHistory()
+			}
 			g.wails.Event.Emit("status", currentStatus())
 			g.checkPhoneApp()
 		}
