@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"reflect"
@@ -114,6 +115,9 @@ func TestRotatingLog(t *testing.T) {
 	w, err := openLog()
 	if err != nil {
 		t.Fatal(err)
+	}
+	if c, ok := w.(io.Closer); ok {
+		defer c.Close()
 	}
 	line := []byte(strings.Repeat("x", 1023) + "\n")
 	for range logMax/len(line) + 1 { // just past logMax
