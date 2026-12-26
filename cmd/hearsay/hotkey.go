@@ -17,6 +17,18 @@ func defaultHotkey() string {
 
 func wayland() bool { return runtime.GOOS == "linux" && os.Getenv("WAYLAND_DISPLAY") != "" }
 
+func (c config) escCancelOn() bool { return c.EscCancel == nil || *c.EscCancel }
+
+// cancelIfListening stops an active dictation without pasting; pressing Esc while idle
+// does nothing.
+func (a *app) cancelIfListening() error {
+	st, _, _ := readStatus()
+	if st != "listening" && st != "retry" {
+		return nil
+	}
+	return a.stop(false)
+}
+
 // startHotkey (re)registers the global hotkey for the tray and returns the line about it
 // for the tray and the window, and why it doesn't work if it doesn't. Wayland doesn't let
 // apps grab keys: there a desktop shortcut runs `hearsay toggle` instead.

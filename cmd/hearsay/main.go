@@ -66,8 +66,9 @@ type app struct {
 	alertErrors bool
 	unseen      []string
 
-	mu sync.Mutex // one action at a time within this process (the tray)
-	t0 time.Time  // start of the current action, for log timings
+	mu       sync.Mutex // one action at a time within this process (the tray)
+	t0       time.Time  // start of the current action, for log timings
+	onStatus func(st string)
 }
 
 // reported is an error the user has already been told about (notification, tray, log).
